@@ -14,6 +14,7 @@ import { Player } from '../entities/Player';
 import { OPEN_CV_EVENT } from '../ui/CvButton';
 import { openCvViewer } from '../ui/CvViewer';
 import { openInfoCard, type CardData } from '../ui/InfoCard';
+import { notifyLayout } from '../ui/Layout';
 import { mountTouchControls } from '../ui/TouchControls';
 import { Interactables } from '../world/Interactables';
 import { RoomRenderer } from '../world/RoomRenderer';
@@ -101,11 +102,13 @@ export class InterviewRoomScene extends Phaser.Scene {
     if (this.busy) return;
     this.busy = true;
     this.player.controlsEnabled = false;
+    setBusy(true); // hides the joystick: the dialog gets that space
     try {
       await this.runAction(action);
     } finally {
       this.busy = false;
       this.player.controlsEnabled = this.introDone;
+      setBusy(false);
     }
   }
 
@@ -126,4 +129,10 @@ export class InterviewRoomScene extends Phaser.Scene {
       console.warn(`[Room] Unknown action "${action}"`);
     }
   }
+}
+
+/** `body.busy` while a dialog, card or the CV is open: touch controls hide and the text panel grows. */
+function setBusy(on: boolean): void {
+  document.body.classList.toggle('busy', on);
+  notifyLayout();
 }

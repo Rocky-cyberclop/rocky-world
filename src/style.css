@@ -3,6 +3,11 @@
   --ink: #1b1a22;
   /* readable rounded font; swap here to try another (e.g. 'Press Start 2P' for a pixel look) */
   --pixel-font: 'Nunito', system-ui, sans-serif;
+  /* notch / home-bar insets, readable from JS (src/ui/Layout.ts) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
 
 html,
@@ -65,6 +70,45 @@ canvas {
   white-space: pre-wrap;
   overflow-wrap: break-word;
   transition: opacity 0.4s ease;
+  pointer-events: auto; /* tap = show the whole line; swipe = scroll the text */
+}
+
+/* only the text scrolls; links and OK / Next below it stay visible */
+.bubble-body {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bubble-text {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain; /* scrolling the text never moves the page */
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+/* more text below: fade the last line and show a bobbing ▼ */
+.bubble-more {
+  display: none;
+  position: absolute;
+  right: 0;
+  bottom: -0.1em;
+  font-size: 0.75em;
+  color: #5a4fcf;
+  pointer-events: none;
+  animation: more-bob 1.2s ease-in-out infinite;
+}
+.bubble.has-more .bubble-more {
+  display: block;
+}
+.bubble.has-more .bubble-text {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.6em), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.6em), transparent);
+}
+@keyframes more-bob {
+  50% {
+    transform: translateY(3px);
+  }
 }
 
 .bubble-actions {
@@ -439,10 +483,28 @@ body {
   }
 }
 
-/* speech bubble docked under the room (phones upright): no tail, full width */
+/* speech bubble docked under the room (phones upright): no tail, full width.
+   Size comes from Layout.panel; the column layout lets .bubble-text shrink and scroll. */
 .bubble.bubble-docked {
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   z-index: 3;
+}
+.bubble-docked .bubble-body {
+  flex: 1 1 auto;
+}
+.bubble-docked .bubble-actions,
+.bubble-docked .bubble-links {
+  flex: none;
+}
+/* the question sheet takes the panel; Rocky's line is shown at its top instead */
+body.sheet-open .bubble.bubble-docked {
+  display: none;
+}
+/* while talking / reading a card the player can't move: hide the joystick, give the space to the text */
+body.busy .touch-controls {
+  display: none;
 }
 .bubble.bubble-docked::before,
 .bubble.bubble-docked::after {
@@ -464,12 +526,10 @@ body.touch .interact-key {
 
 /* "Ask Rocky" as a bottom sheet (phones upright) */
 .choice-menu.choice-sheet {
-  position: fixed;
-  left: max(8px, env(safe-area-inset-left));
-  right: max(8px, env(safe-area-inset-right));
-  bottom: max(8px, env(safe-area-inset-bottom));
-  max-height: 60dvh;
+  position: fixed; /* left / width / bottom / max-height come from Layout.panel */
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 12px 14px;
   font-size: 16px;
   z-index: 5;
@@ -478,6 +538,16 @@ body.touch .interact-key {
 .choice-sheet .choice-btn {
   width: 100%;
   min-height: 44px;
+}
+/* Rocky's last line ("What would you like to know?"), only shown in the phone sheet */
+.choice-prompt {
+  display: none;
+}
+.choice-sheet .choice-prompt {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 700;
 }
 
 /* ---------- joystick + A button ---------- */
@@ -597,6 +667,7 @@ body.can-interact .touch-a {
 
 @media (prefers-reduced-motion: reduce) {
   .start-screen,
+  .bubble-more,
   .interact-prompt {
     animation: none;
   }

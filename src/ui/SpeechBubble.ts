@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
-import { canvasBox, isDocked, isTouch, toPage, uiRoot } from './overlay';
+import { getLayout, onLayoutChange } from './Layout';
+import { canvasBox, isTouch, toPage, uiRoot } from './overlay';
 
 export interface BubbleOptions {
   /** letters per second */
@@ -15,15 +16,21 @@ export interface BubbleOptions {
 /**
  * A speech bubble drawn as HTML above the canvas so the text stays crisp.
  * It types its text letter by letter and grows: wider first, then taller as lines wrap.
+ *
+ * Structure: .bubble > .bubble-body > (.bubble-text [scrolls] + .bubble-more [▼]), then links / OK-Next.
+ * Only the text scrolls, so the buttons are always visible. Space comes from Layout (docked on phones).
  */
 export class SpeechBubble {
   private readonly el: HTMLDivElement;
-  private readonly textEl: HTMLSpanElement;
+  private readonly textEl: HTMLDivElement;
+  private readonly moreEl: HTMLDivElement;
+  /** keep the newest typed text in view, until the visitor scrolls up to re-read */
+  private follow = true;
+  private readonly offLayout: () => void;
   private timer?: Phaser.Time.TimerEvent;
   private full = '';
   private shown = 0;
   private done?: () => void;
-  private readonly onResize = () => this.layout();
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -33,11 +40,24 @@ export class SpeechBubble {
     this.el = document.createElement('div');
     this.el.className = 'bubble';
     this.el.setAttribute('role', 'status'); // screen readers announce the line
-    this.textEl = document.createElement('span');
-    this.el.append(this.textEl);
+    const body = document.createElement('div');
+    body.className = 'bubble-body';
+    this.textEl = document.createElement('div');
+    this.textEl.className = 'bubble-text';
+    this.moreEl = document.createElement('div');
+    this.moreEl.className = 'bubble-more';
+    this.moreEl.textContent = '▼';
+    this.moreEl.setAttribute('aria-hidden', 'true');
+    body.append(this.textEl, this.moreEl);
+    this.el.append(body);
     uiRoot().append(this.el);
 
-    scene.scale.on(Phaser.Scale.Events.RESIZE, this.onResize);
+    this.textEl.addEventListener('scroll', () => {
+      this.follow = this.atBottom();
+      this.updateMore();
+    }, { passive: true });
+
+    this.offLayout = onLayoutChange(scene.game, () => this.layout());
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.destroy());
   }
 
@@ -52,6 +72,8 @@ export class SpeechBubble {
     this.shown = 0;
     this.el.querySelector('.bubble-links')?.remove();
     this.textEl.textContent = '';
+    this.textEl.scrollTop = 0;
+    this.follow = true;
     this.el.style.opacity = '1';
     this.applyScale(opts);
 
@@ -65,6 +87,7 @@ export class SpeechBubble {
           this.shown++;
           this.textEl.textContent = text.slice(0, this.shown);
           this.layout();
+          this.keepInView();
           opts.onChar?.(ch, this.shown - 1);
           if (this.shown >= text.length) this.complete();
         },
@@ -161,7 +184,7 @@ export class SpeechBubble {
   destroy(): void {
     this.timer?.remove();
     this.endChoice?.();
-    this.scene.scale.off(Phaser.Scale.Events.RESIZE, this.onResize);
+    this.offLayout();
     this.el.remove();
   }
 
@@ -169,6 +192,23 @@ export class SpeechBubble {
 
   private opts?: BubbleOptions;
   private endChoice?: () => void;
+
+  private atBottom(): boolean {
+    const t = this.textEl;
+    return t.scrollTop + t.clientHeight >= t.scrollHeight - 4;
+  }
+
+  /** While typing: scroll along with the new words (unless the visitor scrolled up). */
+  private keepInView(): void {
+    if (this.follow) this.textEl.scrollTop = this.textEl.scrollHeight;
+    this.updateMore();
+  }
+
+  /** Fade + ▼ when there is more text below. */
+  private updateMore(): void {
+    const t = this.textEl;
+    this.el.classList.toggle('has-more', t.scrollHeight > t.clientHeight + 4 && !this.atBottom());
+  }
 
   private complete(): void {
     this.timer?.remove();
@@ -194,19 +234,21 @@ export class SpeechBubble {
     const st = this.el.style;
     st.visibility = this.shown === 0 ? 'hidden' : 'visible';
 
-    const docked = isDocked();
+    const info = getLayout(game);
+    const docked = info.mode === 'docked';
     this.el.classList.toggle('bubble-docked', docked);
     if (docked) {
-      const top = box.top + box.height + 10;
+      // full width under the room, above the touch controls (they hide during dialogs: more room)
+      const p = info.panel;
       st.fontSize = '16px';
       st.padding = '12px 14px';
       st.setProperty('--btn-font', '16px');
       st.maxWidth = '';
-      st.left = '12px';
-      st.right = '12px';
-      st.top = `${top}px`;
-      // never run under the joystick: scroll inside the bubble if the text is long
-      st.maxHeight = `${Math.max(120, window.innerHeight - top - 175)}px`;
+      st.left = `${p.left}px`;
+      st.width = `${p.width}px`;
+      st.top = `${p.top}px`;
+      st.maxHeight = `${p.height}px`;
+      this.keepInView();
       return;
     }
 
@@ -216,7 +258,7 @@ export class SpeechBubble {
     st.padding = `${Math.max(8, 2.5 * s)}px ${Math.max(10, 4 * s)}px`;
     st.setProperty('--btn-font', `${Math.max(isTouch() ? 16 : 13, this.opts.fontSize * 0.85 * s)}px`);
     st.maxWidth = `${Math.max(this.opts.maxWidth * s, Math.min(320, window.innerWidth - 16))}px`;
-    st.right = '';
+    st.width = '';
     st.maxHeight = '';
 
     // anchor = just above the top-centre of the speaker's head
@@ -236,5 +278,6 @@ export class SpeechBubble {
     st.top = `${top}px`;
     // keep the tail pointing at the head even when the bubble is pushed sideways
     st.setProperty('--tail-x', `${Phaser.Math.Clamp(head.x - left, 18, w - 18)}px`);
+    this.updateMore();
   }
 }

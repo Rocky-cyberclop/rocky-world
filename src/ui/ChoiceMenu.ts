@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
-import { canvasBox, isDocked, uiRoot } from './overlay';
+import { getLayout, onLayoutChange } from './Layout';
+import { uiRoot } from './overlay';
 
 export interface MenuOption {
   label: string;
@@ -13,13 +14,17 @@ export interface MenuOption {
  */
 export class ChoiceMenu {
   private el?: HTMLDivElement;
-  private readonly onResize = () => this.layout();
+  private offLayout?: () => void;
 
   constructor(private readonly scene: Phaser.Scene, private readonly fontSize: number) {
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.close());
   }
 
-  open(title: string, options: MenuOption[]): Promise<number | null> {
+  /**
+   * `prompt`: what the speaker just said (e.g. "What would you like to know?"). Phones show it at the
+   * top of the sheet, because the speech bubble is hidden while the sheet is open (no room for both).
+   */
+  open(title: string, options: MenuOption[], prompt?: string): Promise<number | null> {
     this.close();
     const el = document.createElement('div');
     el.className = 'choice-menu';
@@ -29,6 +34,12 @@ export class ChoiceMenu {
     head.className = 'choice-title';
     head.textContent = title;
     el.append(head);
+    if (prompt) {
+      const p = document.createElement('div');
+      p.className = 'choice-prompt';
+      p.textContent = prompt;
+      el.append(p);
+    }
 
     const buttons = options.map((o, i) => {
       const b = document.createElement('button');
@@ -50,7 +61,7 @@ export class ChoiceMenu {
     this.el = el;
     uiRoot().append(el);
     this.layout();
-    this.scene.scale.on(Phaser.Scale.Events.RESIZE, this.onResize);
+    this.offLayout = onLayoutChange(this.scene.game, () => this.layout());
 
     return new Promise((resolve) => {
       const finish = (v: number | null) => {
@@ -84,7 +95,9 @@ export class ChoiceMenu {
   close(): void {
     this.cleanup?.();
     this.cleanup = undefined;
-    this.scene.scale.off(Phaser.Scale.Events.RESIZE, this.onResize);
+    this.offLayout?.();
+    this.offLayout = undefined;
+    document.body.classList.remove('sheet-open');
     this.el?.remove();
     this.el = undefined;
   }
@@ -96,18 +109,34 @@ export class ChoiceMenu {
     const el = this.el;
     if (!el) return;
     const st = el.style;
-    const docked = isDocked();
+    const info = getLayout(this.scene.game);
+    const docked = info.mode === 'docked';
     el.classList.toggle('choice-sheet', docked);
+    // phones: the docked speech bubble hides while the sheet is open (see body.sheet-open in style.css)
+    document.body.classList.toggle('sheet-open', docked);
+
     if (docked) {
-      // position, size and font come from .choice-sheet in style.css
-      for (const k of ['fontSize', 'padding', 'maxWidth', 'right', 'top'] as const) st[k] = '';
+      // fill the panel under the room, from the bottom up (scrolls if the list is long)
+      const p = info.panel;
+      st.fontSize = '';
+      st.padding = '';
+      st.maxWidth = '';
+      st.top = '';
+      st.left = `${p.left}px`;
+      st.width = `${p.width}px`;
+      st.bottom = `${window.innerHeight - (p.top + p.height)}px`;
+      st.maxHeight = `${p.height}px`;
       return;
     }
-    const box = canvasBox(this.scene.game);
+    const box = info.room;
     const s = box.scale;
+    st.width = '';
+    st.bottom = '';
+    st.maxHeight = '';
     st.fontSize = `${Math.max(14, this.fontSize * s)}px`;
     st.padding = `${Math.max(8, 2.5 * s)}px ${Math.max(10, 3.5 * s)}px`;
     st.maxWidth = `${Math.max(Math.min(box.width * 0.6, 78 * s), Math.min(240, window.innerWidth - 16))}px`;
+    st.left = '';
     st.right = `${Math.max(8, window.innerWidth - (box.left + box.width) + 6 * s)}px`;
     st.top = `${box.top + 58 * s}px`;
   }

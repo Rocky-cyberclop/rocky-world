@@ -24,6 +24,8 @@ export class DialogRunner {
   private readonly menu: ChoiceMenu;
   private readonly blip: Blip;
   private letters = 0;
+  /** the last thing the speaker said (shown in the menu on phones, where the bubble hides) */
+  private lastLine?: string;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -43,7 +45,7 @@ export class DialogRunner {
     await this.type(d.greeting);
     for (;;) {
       const options = [...d.questions.map((q, i) => ({ label: q.q, done: asked.has(i) })), { label: d.goodbyeOption }];
-      const pick = await this.menu.open(d.menuTitle, options);
+      const pick = await this.menu.open(d.menuTitle, options, this.lastLine);
       if (pick === null) break; // Esc: just close
 
       if (pick === d.questions.length) {
@@ -74,6 +76,7 @@ export class DialogRunner {
 
   /** Type a line with blips. Enter / Space / click on the bubble shows the rest at once. */
   private async type(text: string): Promise<void> {
+    this.lastLine = text;
     const s = this.data.style;
     const skip = (e: KeyboardEvent) => {
       if (e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
