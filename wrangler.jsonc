@@ -1,10 +1,19 @@
-// Cloudflare Workers config: serves the built site (dist/) as static assets.
-// Later the /api/* forwarding to the backend gets added here (main + run_worker_first).
+// Cloudflare Workers config.
+// - Static site: dist/ (game, /about, /admin) served as assets, no code runs for them.
+// - /api/*: runs worker/index.ts, which forwards to the backend on Render.
+// Secret PROXY_SECRET is set in the dashboard (Settings → Variables and Secrets), never here.
 {
   "name": "rocky-world",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "workers_dev": true, // keep the free *.workers.dev address on every deploy
   "assets": {
-    "directory": "./dist"
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    // replace with the Render address once the backend exists
+    "API_ORIGIN": "https://api.example.invalid"
   }
 }

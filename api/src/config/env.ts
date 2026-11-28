@@ -7,6 +7,8 @@ export const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   ADMIN_PASSWORD_HASH_B64: z.string().min(20, 'Run "npm run secrets" and put the result in .env'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  /** Set on Render: only requests coming through the Cloudflare Worker (with this secret) are accepted. */
+  PROXY_SECRET: z.string().min(16).optional(),
   COOKIE_SECURE: z
     .enum(['true', 'false'])
     .default('true')
