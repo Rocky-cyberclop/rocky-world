@@ -3,10 +3,9 @@ import { api, type Application, type Lookups, type Stats } from '../api';
 import { ApplicationDetailView } from '../components/ApplicationDetailView';
 import { ApplicationsTable } from '../components/ApplicationsTable';
 import { Drawer } from '../components/Drawer';
+import { PAGE_SIZES, Pagination } from '../components/Pagination';
 import { Badge, ErrorBox, errorText, Loading, ResultBadge, TopBar } from '../components/ui';
 import { daysSince, formatDate, isStale } from '../format';
-
-const PAGE_SIZE = 100;
 
 type View = 'table' | 'cards';
 
@@ -35,6 +34,15 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
   const [items, setItems] = useState<Application[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem('admin:pageSize'));
+      if (PAGE_SIZES.includes(saved)) return saved;
+    } catch {
+      /* storage blocked */
+    }
+    return 20;
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +55,24 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
   const closePanel = useCallback(() => setOpenId(null), []);
   const [sort, setSort] = useState(SORTS[0].value);
   const [view, setView] = useState<View>(initialView);
+  const [filtersOpen, setFiltersOpen] = useState(() => {
+    try {
+      return localStorage.getItem('admin:filtersOpen') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleFilters = () => {
+    setFiltersOpen((open) => {
+      try {
+        localStorage.setItem('admin:filtersOpen', String(!open));
+      } catch {
+        /* storage blocked */
+      }
+      return !open;
+    });
+  };
 
   const switchView = (next: View) => {
     setView(next);
@@ -78,7 +104,7 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
   useEffect(() => {
     load(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, stage, result, stale, sort]);
+  }, [search, stage, result, stale, sort, pageSize]);
 
   async function load(nextPage: number) {
     setLoading(true);
@@ -93,11 +119,13 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
         sort: sortKey,
         order,
         page: nextPage,
-        pageSize: PAGE_SIZE,
+        pageSize,
       });
-      setItems((prev) => (nextPage === 1 ? data.items : [...prev, ...data.items]));
+      setItems(data.items);
       setTotal(data.total);
       setPage(nextPage);
+      document.querySelector('.table-wrap')?.scrollTo({ top: 0 });
+      if (nextPage > 1) window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -106,6 +134,14 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
   }
 
   const filtered = Boolean(search || stage || result || stale);
+  const activeFilters = [search && `“${search}”`, stage, result, stale && 'needs follow-up'].filter(Boolean) as string[];
+  const clearFilters = () => {
+    setSearchText('');
+    setSearch('');
+    setStage('');
+    setResult('');
+    setStale(false);
+  };
   const staleDays = stats?.stale.days ?? 14;
 
   const onDeleted = (id: number) => {
@@ -115,12 +151,22 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
     api.stats().then(setStats).catch(() => {});
   };
 
+  const stageCount = (value: string) => stats?.byStage.find((s) => s.value === value)?.count ?? 0;
+
   return (
-    <div className={`page ${view === 'table' ? 'wide' : ''}`}>
+    <div className={`page ${view === 'table' ? 'wide fit' : ''}`}>
       <TopBar
         title="Applications"
         actions={
           <>
+            <button
+              className={`btn ${filtersOpen || filtered ? 'active' : ''}`}
+              onClick={toggleFilters}
+              aria-expanded={filtersOpen}
+              aria-controls="filters"
+            >
+              Filters{activeFilters.length > 0 && <b className="count-dot">{activeFilters.length}</b>} {filtersOpen ? '▴' : '▾'}
+            </button>
             <button
               className="btn icon"
               onClick={() => switchView(view === 'table' ? 'cards' : 'table')}
@@ -132,6 +178,9 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
             <a className="btn icon" href="#/settings" aria-label="Settings" title="Lists & companies">
               ⚙
             </a>
+            <a className="btn primary new-btn" href="#/new">
+              + New
+            </a>
             <button className="btn ghost" onClick={onLogout}>
               Log out
             </button>
@@ -139,64 +188,54 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
         }
       />
 
-      {stats && (
-        <div className="chips" aria-label="Applications per stage">
-          <button
-            className={`chip ${!stage && !stale ? 'active' : ''}`}
-            onClick={() => {
-              setStage('');
-              setStale(false);
-            }}
-          >
-            All <b>{stats.total}</b>
-          </button>
-          {stats.stale.count > 0 && (
-            <button
-              className={`chip warn ${stale ? 'active' : ''}`}
-              onClick={() => setStale(!stale)}
-              title={`Open applications with no update for ${stats.stale.days}+ days`}
-            >
-              ⏰ Needs follow-up <b>{stats.stale.count}</b>
-            </button>
-          )}
-          {stats.byStage.map((s) => (
-            <button
-              key={s.value}
-              className={`chip ${stage === s.value ? 'active' : ''}`}
-              onClick={() => setStage(stage === s.value ? '' : s.value)}
-            >
-              {s.value} <b>{s.count}</b>
-            </button>
-          ))}
+      {filtersOpen && (
+        <div id="filters" className="filters">
+          <input
+            type="search"
+            placeholder="Search job, company, source, note…"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+          />
+          <select value={stage} onChange={(e) => setStage(e.target.value)} aria-label="Stage">
+            <option value="">Any stage{stats ? ` (${stats.total})` : ''}</option>
+            {lookups?.STAGE.map((l) => (
+              <option key={l.id} value={l.value}>
+                {l.value} ({stageCount(l.value)})
+              </option>
+            ))}
+          </select>
+          <select value={result} onChange={(e) => setResult(e.target.value)} aria-label="Result">
+            <option value="">Any result</option>
+            {lookups?.RESULT.map((l) => (
+              <option key={l.id}>{l.value}</option>
+            ))}
+          </select>
+          <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
+            {SORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+            {!SORTS.some((s) => s.value === sort) && <option value={sort}>Column: {sort.replace(':', ' ')}</option>}
+          </select>
+          <label className="check">
+            <input type="checkbox" checked={stale} onChange={(e) => setStale(e.target.checked)} />
+            ⏰ Needs follow-up only{stats ? ` (${stats.stale.count})` : ''}
+          </label>
         </div>
       )}
 
-      <div className="filters">
-        <input
-          type="search"
-          placeholder="Search job, company, source, note…"
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-        />
-        <select value={result} onChange={(e) => setResult(e.target.value)} aria-label="Result">
-          <option value="">Any result</option>
-          {lookups?.RESULT.map((l) => (
-            <option key={l.id}>{l.value}</option>
-          ))}
-        </select>
-        <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
-          {SORTS.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-          {!SORTS.some((s) => s.value === sort) && <option value={sort}>Column: {sort.replace(':', ' ')}</option>}
-        </select>
+      <div className="summary small">
+        <span className="muted">
+          {total} {filtered ? 'found' : 'applications'}
+          {activeFilters.length > 0 && ` · ${activeFilters.join(' · ')}`}
+        </span>
+        {filtered && (
+          <button className="link-btn" onClick={clearFilters}>
+            Clear filters
+          </button>
+        )}
       </div>
-
-      <p className="muted small count">
-        {total} {filtered ? 'found' : 'applications'}
-      </p>
       <ErrorBox error={error} />
 
       {view === 'table' ? (
@@ -210,6 +249,7 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
             onError={setError}
             onOpen={setOpenId}
             staleDays={staleDays}
+            offset={(page - 1) * pageSize}
           />
         )
       ) : (
@@ -243,12 +283,25 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
         </ul>
       )}
 
-      {loading && <Loading />}
+      {loading && items.length === 0 && <Loading />}
       {!loading && items.length === 0 && !error && <p className="empty">Nothing here yet.</p>}
-      {!loading && items.length < total && (
-        <button className="btn wide" onClick={() => load(page + 1)}>
-          Load more ({total - items.length} left)
-        </button>
+
+      {total > 0 && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          disabled={loading}
+          onPage={load}
+          onPageSize={(size) => {
+            setPageSize(size);
+            try {
+              localStorage.setItem('admin:pageSize', String(size));
+            } catch {
+              /* storage blocked */
+            }
+          }}
+        />
       )}
 
       <Drawer open={openId !== null} onClose={closePanel}>

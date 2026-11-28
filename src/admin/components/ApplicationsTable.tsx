@@ -14,10 +14,12 @@ interface Props {
   onError: (message: string) => void;
   onOpen: (id: number) => void;
   staleDays: number;
+  /** Row number of the first row (for page 2+). */
+  offset?: number;
 }
 
 /** Spreadsheet-style table, same columns as the old Excel sheet. Stage/result can be changed in place. */
-export function ApplicationsTable({ items, lookups, sort, onSort, onChanged, onError, onOpen, staleDays }: Props) {
+export function ApplicationsTable({ items, lookups, sort, onSort, onChanged, onError, onOpen, staleDays, offset = 0 }: Props) {
   const [savingId, setSavingId] = useState<number | null>(null);
   const [sortKey, order] = sort.split(':');
 
@@ -76,7 +78,7 @@ export function ApplicationsTable({ items, lookups, sort, onSort, onChanged, onE
                 onOpen(a.id);
               }}
             >
-              <td className="num muted">{i + 1}</td>
+              <td className="num muted">{offset + i + 1}</td>
               <td className="nowrap">{a.level ?? ''}</td>
               <td className="job">
                 <a

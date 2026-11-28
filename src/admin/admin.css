@@ -678,3 +678,124 @@ label {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* ---------- pagination ---------- */
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 14px 0;
+}
+.pagination .pages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.pagination .pages .btn {
+  min-width: 38px;
+}
+.page-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+}
+.page-size select {
+  width: auto;
+  min-height: 36px;
+  padding: 2px 8px;
+}
+
+/* ---------- collapsible filters + summary ---------- */
+.btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.count-dot {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.75rem;
+}
+.filters .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  grid-column: 1 / -1;
+  min-height: 44px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.filters .check input {
+  width: 20px;
+  min-height: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 8px;
+}
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.new-btn {
+  display: none; /* phones use the round + button */
+}
+
+@media (min-width: 720px) {
+  .new-btn {
+    display: inline-flex;
+  }
+  .filters {
+    grid-template-columns: 2fr 1fr 1fr 1fr auto;
+    align-items: center;
+  }
+  .filters .check {
+    grid-column: auto;
+    white-space: nowrap;
+  }
+
+  /* table view: the whole page fits the window; only the table scrolls */
+  .page.fit {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 8px;
+  }
+  .page.fit > * {
+    flex: none;
+  }
+  .page.fit .topbar {
+    position: static;
+  }
+  .page.fit .table-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+  }
+  .page.fit .pagination {
+    margin: 8px 0 0;
+  }
+  .page.fit .fab {
+    display: none;
+  }
+}
