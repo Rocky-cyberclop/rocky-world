@@ -3,6 +3,7 @@
 {
   "name": "rocky-world",
   "compatibility_date": "2026-11-01",
+  "workers_dev": true, // keep the free *.workers.dev address on every deploy
   "assets": {
     "directory": "./dist"
   }
