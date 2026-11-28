@@ -12,7 +12,8 @@
     "secrets": "node scripts/make-secrets.mjs",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "import:xlsx": "node scripts/import-xlsx.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
@@ -36,6 +37,7 @@
     "@types/cookie-parser": "^1.4.7",
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
+    "exceljs": "^4.4.0",
     "prettier": "^3.6.2",
     "typescript": "^5.7.0"
   }
