@@ -1,0 +1,9 @@
+// Cloudflare Workers config: serves the built site (dist/) as static assets.
+// Later the /api/* forwarding to the backend gets added here (main + run_worker_first).
+{
+  "name": "rocky-world",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}
