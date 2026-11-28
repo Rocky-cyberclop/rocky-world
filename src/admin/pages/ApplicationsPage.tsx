@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, type Application, type Lookups, type Stats } from '../api';
+import { ApplicationDetailView } from '../components/ApplicationDetailView';
 import { ApplicationsTable } from '../components/ApplicationsTable';
+import { Drawer } from '../components/Drawer';
 import { Badge, ErrorBox, errorText, Loading, ResultBadge, TopBar } from '../components/ui';
-import { formatDate } from '../format';
+import { daysSince, formatDate, isStale } from '../format';
 
 const PAGE_SIZE = 100;
 
@@ -40,6 +42,9 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
   const [search, setSearch] = useState('');
   const [stage, setStage] = useState('');
   const [result, setResult] = useState('');
+  const [stale, setStale] = useState(false);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const closePanel = useCallback(() => setOpenId(null), []);
   const [sort, setSort] = useState(SORTS[0].value);
   const [view, setView] = useState<View>(initialView);
 
@@ -73,14 +78,23 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
   useEffect(() => {
     load(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, stage, result, sort]);
+  }, [search, stage, result, stale, sort]);
 
   async function load(nextPage: number) {
     setLoading(true);
     setError(null);
     const [sortKey, order] = sort.split(':');
     try {
-      const data = await api.applications({ search, stage, result, sort: sortKey, order, page: nextPage, pageSize: PAGE_SIZE });
+      const data = await api.applications({
+        search,
+        stage,
+        result,
+        stale: stale ? 'true' : undefined,
+        sort: sortKey,
+        order,
+        page: nextPage,
+        pageSize: PAGE_SIZE,
+      });
       setItems((prev) => (nextPage === 1 ? data.items : [...prev, ...data.items]));
       setTotal(data.total);
       setPage(nextPage);
@@ -91,7 +105,15 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
     }
   }
 
-  const filtered = Boolean(search || stage || result);
+  const filtered = Boolean(search || stage || result || stale);
+  const staleDays = stats?.stale.days ?? 14;
+
+  const onDeleted = (id: number) => {
+    setOpenId(null);
+    setItems((prev) => prev.filter((a) => a.id !== id));
+    setTotal((t) => t - 1);
+    api.stats().then(setStats).catch(() => {});
+  };
 
   return (
     <div className={`page ${view === 'table' ? 'wide' : ''}`}>
@@ -119,9 +141,24 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
 
       {stats && (
         <div className="chips" aria-label="Applications per stage">
-          <button className={`chip ${!stage ? 'active' : ''}`} onClick={() => setStage('')}>
+          <button
+            className={`chip ${!stage && !stale ? 'active' : ''}`}
+            onClick={() => {
+              setStage('');
+              setStale(false);
+            }}
+          >
             All <b>{stats.total}</b>
           </button>
+          {stats.stale.count > 0 && (
+            <button
+              className={`chip warn ${stale ? 'active' : ''}`}
+              onClick={() => setStale(!stale)}
+              title={`Open applications with no update for ${stats.stale.days}+ days`}
+            >
+              ⏰ Needs follow-up <b>{stats.stale.count}</b>
+            </button>
+          )}
           {stats.byStage.map((s) => (
             <button
               key={s.value}
@@ -171,13 +208,22 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
             onSort={setSort}
             onChanged={onRowChanged}
             onError={setError}
+            onOpen={setOpenId}
+            staleDays={staleDays}
           />
         )
       ) : (
         <ul className="app-list">
           {items.map((a) => (
             <li key={a.id}>
-              <a className="app-row" href={`#/app/${a.id}`}>
+              <a
+                className={`app-row ${isStale(a, staleDays) ? 'stale' : ''}`}
+                href={`#/app/${a.id}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  setOpenId(a.id);
+                }}
+              >
                 <span className="app-main">
                   <span className="app-company">
                     {a.company?.name ?? <i className="muted">No company</i>}
@@ -188,6 +234,7 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
                 <span className="app-meta">
                   <Badge>{a.stage}</Badge>
                   <ResultBadge result={a.result} />
+                  {isStale(a, staleDays) && <span className="stale-tag">{daysSince(a.updatedAt)}d, follow up?</span>}
                   <span className="muted small">{formatDate(a.appliedAt)}</span>
                 </span>
               </a>
@@ -203,6 +250,18 @@ export function ApplicationsPage({ onLogout }: { onLogout: () => void }) {
           Load more ({total - items.length} left)
         </button>
       )}
+
+      <Drawer open={openId !== null} onClose={closePanel}>
+        {openId !== null && (
+          <ApplicationDetailView
+            id={openId}
+            onClose={closePanel}
+            onChanged={onRowChanged}
+            onDeleted={onDeleted}
+            staleDays={staleDays}
+          />
+        )}
+      </Drawer>
 
       <a className="fab" href="#/new" aria-label="Add application">
         +

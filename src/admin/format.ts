@@ -38,3 +38,20 @@ export function resultTone(result: string): string {
 export function taggedLink(refCode: string | null): string | null {
   return refCode ? `${location.origin}/?ref=${encodeURIComponent(refCode)}` : null;
 }
+
+const CLOSED_RESULTS = ['failed', 'passed'];
+const CLOSED_STAGES = ['accept offer', 'reject offer'];
+
+/** Days since the last update (whole days). */
+export function daysSince(iso: string): number {
+  return Math.floor((Date.now() - new Date(iso).getTime()) / (24 * 60 * 60 * 1000));
+}
+
+/** Open application with no update for `days` days → needs a follow-up. Same rule as the API. */
+export function isStale(app: { result: string; stage: string; updatedAt: string }, days: number): boolean {
+  return (
+    !CLOSED_RESULTS.includes(app.result.toLowerCase()) &&
+    !CLOSED_STAGES.includes(app.stage.toLowerCase()) &&
+    daysSince(app.updatedAt) >= days
+  );
+}

@@ -59,6 +59,8 @@ export class ListApplicationsQuery {
   @IsOptional() @IsString() level?: string;
   @IsOptional() @IsString() source?: string;
   @IsOptional() @Type(() => Number) @IsInt() companyId?: number;
+  /** true = only open applications with no update for STALE_DAYS days */
+  @IsOptional() @IsIn(['true', 'false']) stale?: 'true' | 'false';
   @IsOptional() @IsIn(SORT_KEYS) sort: SortKey = 'updatedAt';
   @IsOptional() @IsIn(['asc', 'desc']) order: 'asc' | 'desc' = 'desc';
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page = 1;

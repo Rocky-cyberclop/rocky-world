@@ -8,6 +8,19 @@ import { makeRefCode, normalizeLink, optional } from './text';
 
 const withCompany = { company: true } satisfies Prisma.ApplicationInclude;
 
+/** An open application with no update for this many days needs a follow-up. */
+export const STALE_DAYS = 14;
+const CLOSED_RESULTS = ['Failed', 'Passed'];
+const CLOSED_STAGES = ['Accept Offer', 'Reject Offer'];
+
+function staleWhere(): Prisma.ApplicationWhereInput {
+  return {
+    updatedAt: { lt: new Date(Date.now() - STALE_DAYS * 24 * 60 * 60 * 1000) },
+    result: { notIn: CLOSED_RESULTS },
+    stage: { notIn: CLOSED_STAGES },
+  };
+}
+
 @Injectable()
 export class ApplicationsService {
   constructor(
@@ -18,7 +31,7 @@ export class ApplicationsService {
 
   /** Table view: filters, search, sort, paging. */
   async list(q: ListApplicationsQuery) {
-    const where: Prisma.ApplicationWhereInput = {
+    const filters: Prisma.ApplicationWhereInput = {
       ...(q.stage && { stage: q.stage }),
       ...(q.result && { result: q.result }),
       ...(q.level && { level: q.level }),
@@ -33,6 +46,7 @@ export class ApplicationsService {
         ],
       }),
     };
+    const where: Prisma.ApplicationWhereInput = q.stale === 'true' ? { AND: [filters, staleWhere()] } : filters;
 
     const orderBy: Prisma.ApplicationOrderByWithRelationInput =
       q.sort === 'company'
@@ -141,8 +155,9 @@ export class ApplicationsService {
 
   /** Numbers for the dashboard: totals per stage / result / source. */
   async stats() {
-    const [total, byStage, byResult, bySource] = await Promise.all([
+    const [total, staleCount, byStage, byResult, bySource] = await Promise.all([
       this.prisma.application.count(),
+      this.prisma.application.count({ where: staleWhere() }),
       this.prisma.application.groupBy({ by: ['stage'], _count: { _all: true } }),
       this.prisma.application.groupBy({ by: ['result'], _count: { _all: true } }),
       this.prisma.application.groupBy({ by: ['source'], _count: { _all: true } }),
@@ -151,6 +166,7 @@ export class ApplicationsService {
       rows.map((r) => ({ value: r.value ?? '(none)', count: r.count })).sort((a, b) => b.count - a.count);
     return {
       total,
+      stale: { days: STALE_DAYS, count: staleCount },
       byStage: counts(byStage.map((r) => ({ value: r.stage, count: r._count._all }))),
       byResult: counts(byResult.map((r) => ({ value: r.result, count: r._count._all }))),
       bySource: counts(bySource.map((r) => ({ value: r.source, count: r._count._all }))),

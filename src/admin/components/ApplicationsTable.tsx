@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { api, type Application, type Lookups } from '../api';
-import { formatDate, resultTone } from '../format';
-import { go } from '../router';
+import { daysSince, formatDate, isStale, resultTone } from '../format';
 import { Badge, errorText } from './ui';
 
 type SortKey = 'updatedAt' | 'appliedAt' | 'company' | 'jobTitle' | 'stage';
@@ -13,10 +12,12 @@ interface Props {
   onSort: (sort: string) => void;
   onChanged: (app: Application) => void;
   onError: (message: string) => void;
+  onOpen: (id: number) => void;
+  staleDays: number;
 }
 
 /** Spreadsheet-style table, same columns as the old Excel sheet. Stage/result can be changed in place. */
-export function ApplicationsTable({ items, lookups, sort, onSort, onChanged, onError }: Props) {
+export function ApplicationsTable({ items, lookups, sort, onSort, onChanged, onError, onOpen, staleDays }: Props) {
   const [savingId, setSavingId] = useState<number | null>(null);
   const [sortKey, order] = sort.split(':');
 
@@ -63,14 +64,36 @@ export function ApplicationsTable({ items, lookups, sort, onSort, onChanged, onE
           </tr>
         </thead>
         <tbody>
-          {items.map((a, i) => (
-            <tr key={a.id} className={savingId === a.id ? 'saving' : ''}>
+          {items.map((a, i) => {
+            const stale = isStale(a, staleDays);
+            return (
+            <tr
+              key={a.id}
+              className={`row ${savingId === a.id ? 'saving' : ''} ${stale ? 'stale' : ''}`}
+              onClick={(e) => {
+                // dropdowns and links in the row keep working; anywhere else opens the panel
+                if ((e.target as HTMLElement).closest('select, a, button')) return;
+                onOpen(a.id);
+              }}
+            >
               <td className="num muted">{i + 1}</td>
               <td className="nowrap">{a.level ?? ''}</td>
               <td className="job">
-                <a href={`#/app/${a.id}`} title="Open details">
+                <a
+                  href={`#/app/${a.id}`}
+                  title="Open details"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onOpen(a.id);
+                  }}
+                >
                   {a.jobTitle}
                 </a>
+                {stale && (
+                  <span className="stale-tag" title={`No update for ${daysSince(a.updatedAt)} days`}>
+                    follow up?
+                  </span>
+                )}
               </td>
               <td className="nowrap">
                 {a.link?.startsWith('http') ? (
@@ -82,7 +105,7 @@ export function ApplicationsTable({ items, lookups, sort, onSort, onChanged, onE
                 )}
               </td>
               <td className="nowrap">{a.source ?? ''}</td>
-              <td className="nowrap clickable" onClick={() => go(`/app/${a.id}`)}>
+              <td className="nowrap">
                 {a.company?.name ?? <i className="muted">—</i>}
                 {a.company?.isBlacklisted && <Badge tone="tone-bad">black list</Badge>}
               </td>
@@ -113,9 +136,10 @@ export function ApplicationsTable({ items, lookups, sort, onSort, onChanged, onE
                 </select>
               </td>
               <td className="nowrap">{formatDate(a.appliedAt)}</td>
-              <td className="nowrap muted">{formatDate(a.updatedAt)}</td>
+              <td className={`nowrap ${stale ? 'stale-date' : 'muted'}`}>{formatDate(a.updatedAt)}</td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>

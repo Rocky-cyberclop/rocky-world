@@ -68,6 +68,7 @@ export interface Page<T> {
 
 export interface Stats {
   total: number;
+  stale: { days: number; count: number };
   byStage: { value: string; count: number }[];
   byResult: { value: string; count: number }[];
   bySource: { value: string; count: number }[];
