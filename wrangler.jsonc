@@ -13,7 +13,7 @@
     "run_worker_first": ["/api/*"]
   },
   "vars": {
-    // replace with the Render address once the backend exists
-    "API_ORIGIN": "https://api.example.invalid"
+    // the backend on Render (not secret)
+    "API_ORIGIN": "https://rocky-api-wkj5.onrender.com"
   }
 }
