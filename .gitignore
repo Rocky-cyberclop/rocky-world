@@ -7,3 +7,8 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 Claude outputs/
+
+# secrets (api/.env etc.)
+.env
+.env.*
+!.env.example

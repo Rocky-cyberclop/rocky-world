@@ -12,12 +12,19 @@ public/assets/limezu/ LimeZu sprite sheets (see README there)
 src/config.ts         tile size, asset paths
 src/scenes/           Boot (loading) → InterviewRoom
 src/world/            RoomRenderer: builds a room from a scene JSON
+api/                  backend (NestJS + Prisma/Postgres): admin login, job tracker — see api/README.md
+wrangler.jsonc        Cloudflare Workers hosting config
 ```
 
 ## Run
 - With Docker: `docker compose up dev` → http://localhost:5173
 - With Node 22+: `npm install` then `npm run dev`
 - Production check: `docker compose --profile prod up --build web` → http://localhost:8080
+- Backend: `cd api` then `docker compose up dev` → http://localhost:3000/api (see api/README.md)
+
+## Hosting
+- Cloudflare Workers: https://rocky-world.rockyoperation.workers.dev (main = deploy)
+- GitHub Pages: https://rocky-cyberclop.github.io/rocky-world/
 
 ## Controls
 - Click / any key on the start screen (this also unlocks sound).
